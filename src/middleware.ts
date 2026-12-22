@@ -1,17 +1,15 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { verifyAccessToken } from '@/lib/auth/session';
-
-const PUBLIC_PATHS = [
-  '/login',
-  '/register',
-  '/forgot-password',
-  '/reset-password',
-  '/api/auth',
-];
+import {
+  accessTokenCookieOptions,
+  createAccessToken,
+  verifyAccessToken,
+  verifyRefreshToken,
+} from '@/lib/auth/session';
 
 const PROTECTED_PREFIXES = [
   '/dashboard',
+  '/api/auth/me',
   '/api/events',
   '/api/reminders',
   '/api/notifications',
@@ -19,70 +17,53 @@ const PROTECTED_PREFIXES = [
   '/api/categories',
 ];
 
+function getAccessToken(request: NextRequest): string | undefined {
+  const authHeader = request.headers.get('authorization');
+  if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7);
+  return request.cookies.get('accessToken')?.value;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow public paths
-  if (PUBLIC_PATHS.some((path) => pathname.startsWith(path))) {
+  if (!PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next();
   }
 
-  // Check if path is protected
-  const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-  
-  if (!isProtected) {
+  const accessToken = getAccessToken(request);
+  if (accessToken && (await verifyAccessToken(accessToken))) {
     return NextResponse.next();
   }
 
-  // Get access token from Authorization header or cookie
-  const authHeader = request.headers.get('authorization');
-  let token: string | undefined;
-  
-  if (authHeader?.startsWith('Bearer ')) {
-    token = authHeader.slice(7);
+  // The access token lasts 15 minutes. While the refresh token is valid, renew it here so
+  // the user stays logged in.
+  const refreshToken = request.cookies.get('refreshToken')?.value;
+  const session = refreshToken ? await verifyRefreshToken(refreshToken) : null;
+
+  if (session?.type === 'refresh') {
+    const renewed = await createAccessToken({
+      userId: session.userId,
+      email: session.email,
+      plan: session.plan,
+    });
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set('authorization', `Bearer ${renewed}`);
+
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.cookies.set('accessToken', renewed, accessTokenCookieOptions());
+    return response;
   }
 
-  if (!token) {
-    // For API routes, return 401
-    if (pathname.startsWith('/api/')) {
-      return NextResponse.json(
-        { error: 'Unauthorized', message: 'Authentication required' },
-        { status: 401 }
-      );
-    }
-    
-    // For pages, redirect to login
-    const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
-    return NextResponse.redirect(loginUrl);
+  if (pathname.startsWith('/api/')) {
+    return NextResponse.json(
+      { error: 'Unauthorized', message: 'Authentication required' },
+      { status: 401 }
+    );
   }
 
-  const payload = await verifyAccessToken(token);
-  
-  if (!payload) {
-    if (pathname.startsWith('/api/')) {
-      return NextResponse.json(
-        { error: 'Unauthorized', message: 'Invalid or expired token' },
-        { status: 401 }
-      );
-    }
-    
-    const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
-    return NextResponse.redirect(loginUrl);
-  }
-
-  // Add user info to headers for API routes
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set('x-user-id', payload.userId);
-  requestHeaders.set('x-user-email', payload.email);
-  requestHeaders.set('x-user-plan', payload.plan);
-
-  return NextResponse.next({
-    request: {
-      headers: requestHeaders,
-    },
-  });
+  const loginUrl = new URL('/auth/login', request.url);
+  loginUrl.searchParams.set('redirect', pathname);
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = {

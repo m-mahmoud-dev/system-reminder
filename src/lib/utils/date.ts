@@ -81,6 +81,7 @@ export function isFuture(date: Date | string): boolean {
 
 export const IANA_TIMEZONES = [
   'UTC',
+  'Africa/Nouakchott',
   'America/New_York',
   'America/Chicago',
   'America/Denver',

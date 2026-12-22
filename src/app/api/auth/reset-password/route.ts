@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/lib/db/mongoose';
 import { resetPasswordSchema } from '@/lib/validation/auth';
 import { getUserByPasswordResetToken, hashPassword, clearPasswordResetToken } from '@/services/user.service';
 import { User } from '@/lib/db/models';
 
 export async function POST(request: NextRequest) {
   try {
+    await connectDB();
     const body = await request.json();
     const validation = resetPasswordSchema.safeParse(body);
     

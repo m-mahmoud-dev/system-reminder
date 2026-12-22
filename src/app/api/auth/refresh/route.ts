@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getRefreshTokenFromCookie, verifyRefreshToken, createAccessToken, createRefreshToken, setRefreshTokenCookie, clearRefreshTokenCookie } from '@/lib/auth/session';
+import connectDB from '@/lib/db/mongoose';
+import { getRefreshTokenFromCookie, verifyRefreshToken, createAccessToken, createRefreshToken, setRefreshTokenCookie, setAccessTokenCookie, clearRefreshTokenCookie } from '@/lib/auth/session';
 import { getUserById } from '@/services/user.service';
 
 export async function POST(request: NextRequest) {
@@ -21,6 +22,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  await connectDB();
   const user = await getUserById(payload.userId);
   if (!user) {
     clearRefreshTokenCookie();
@@ -39,6 +41,7 @@ export async function POST(request: NextRequest) {
   const accessToken = await createAccessToken(tokenPayload);
   const newRefreshToken = await createRefreshToken(tokenPayload);
   setRefreshTokenCookie(newRefreshToken);
+  setAccessTokenCookie(accessToken);
 
   return NextResponse.json({ accessToken });
 }

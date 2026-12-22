@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 
 export const metadata: Metadata = {
   title: 'Authentication',
@@ -18,7 +19,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </Link>
         </div>
         <div className="bg-card border rounded-lg p-6 shadow-sm">
-          {children}
+          {/* The forms read the address bar, which the build can't know. */}
+          <Suspense>{children}</Suspense>
         </div>
         <p className="text-center text-sm text-muted-foreground mt-6">
           &copy; {new Date().getFullYear()} Event Reminder System

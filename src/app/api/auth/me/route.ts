@@ -1,10 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/middleware';
 import { updateProfileSchema } from '@/lib/validation/auth';
-import { updateUserProfile, changeUserPassword } from '@/services/user.service';
+import { getUserById, updateUserProfile, changeUserPassword } from '@/services/user.service';
 import { TokenPayload } from '@/lib/auth/session';
 
 type AuthRequest = NextRequest & { user: TokenPayload };
+
+async function getHandler(request: AuthRequest) {
+  const user = await getUserById(request.user.userId);
+  if (!user) {
+    return NextResponse.json({ error: 'User not found' }, { status: 404 });
+  }
+
+  return NextResponse.json({
+    user: {
+      id: user._id.toString(),
+      email: user.email,
+      name: user.name,
+      avatar: user.avatar,
+      timezone: user.timezone,
+      plan: user.plan,
+    },
+  });
+}
 
 async function patchHandler(request: AuthRequest) {
   try {
@@ -84,5 +102,6 @@ async function putHandler(request: AuthRequest) {
   }
 }
 
+export const GET = requireAuth(getHandler);
 export const PATCH = requireAuth(patchHandler);
 export const PUT = requireAuth(putHandler);

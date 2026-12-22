@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/lib/db/mongoose';
 import { registerSchema } from '@/lib/validation/auth';
 import { createUser, getUserByEmail } from '@/services/user.service';
-import { createAccessToken, createRefreshToken, setRefreshTokenCookie } from '@/lib/auth/session';
+import { createAccessToken, createRefreshToken, setRefreshTokenCookie, setAccessTokenCookie } from '@/lib/auth/session';
 import { seedDefaultCategories } from '@/services/category.service';
 
 export async function POST(request: NextRequest) {
   try {
+    await connectDB();
     const body = await request.json();
     const validation = registerSchema.safeParse(body);
     
@@ -38,6 +40,7 @@ export async function POST(request: NextRequest) {
     const accessToken = await createAccessToken(tokenPayload);
     const refreshToken = await createRefreshToken(tokenPayload);
     setRefreshTokenCookie(refreshToken);
+    setAccessTokenCookie(accessToken);
 
     return NextResponse.json({
       user: {

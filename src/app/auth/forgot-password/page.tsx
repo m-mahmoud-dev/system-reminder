@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
@@ -74,7 +75,7 @@ export default function ForgotPasswordPage() {
         </div>
 
         {message && (
-          <p className="text-sm text-center" className={message.includes('sent') ? 'text-green-500' : 'text-destructive'}>
+          <p className={`text-sm text-center ${message.includes('sent') ? 'text-green-500' : 'text-destructive'}`}>
             {message}
           </p>
         )}
@@ -86,7 +87,7 @@ export default function ForgotPasswordPage() {
 
       <p className="text-center text-sm text-muted-foreground">
         Remember your password?{' '}
-        <Link href="/login" className="text-primary hover:underline font-medium">
+        <Link href="/auth/login" className="text-primary hover:underline font-medium">
           Sign in
         </Link>
       </p>

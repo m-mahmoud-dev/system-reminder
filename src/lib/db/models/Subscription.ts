@@ -47,4 +47,5 @@ const SubscriptionSchema = new Schema<ISubscription>(
   }
 );
 
-export const Subscription = mongoose.models.Subscription || mongoose.model<ISubscription>('Subscription', SubscriptionSchema);
+export const Subscription =
+  (mongoose.models.Subscription as mongoose.Model<ISubscription>) || mongoose.model<ISubscription>('Subscription', SubscriptionSchema);

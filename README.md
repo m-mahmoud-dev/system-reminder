@@ -1,16 +1,16 @@
 # Event Reminder System
 
-A production-quality SaaS application for managing events, reminders, and notifications built with Next.js 14, TypeScript, and MongoDB.
+A full-stack application for managing events, reminders, and notifications built with Next.js 14, TypeScript, and MongoDB.
 
 ## Features
 
 ### Core Functionality
-- **User Authentication** - Register, login, logout, password reset, email verification
+- **User Authentication** - Register, login, logout, password reset (the reset link is printed in development; sending email is not built yet)
 - **Event Management** - Create, read, update, delete events with full metadata
 - **Recurring Events** - Support for daily, weekly, monthly, yearly patterns (RFC 5545 RRULE)
 - **Flexible Reminders** - Multiple reminders per event (5min, 15min, 30min, 1hr, 1day, custom)
 - **Calendar Views** - Month, week, and day views with event display
-- **Notifications** - In-app notification center with real-time updates
+- **Notifications** - In-app notification center, refreshed every 30 seconds
 - **Search & Filter** - Search by title, description, category, date range
 - **Dashboard** - Today's events, upcoming events, statistics, quick create
 - **Subscription Tiers** - Free/Pro plans with feature limits
@@ -222,16 +222,16 @@ The reminder system uses a background worker to process due reminders:
 
 ```bash
 # Run once
-npx tsx scripts/reminder-worker.ts
+npm run reminders
 
 # For production, run as a cron job or use a process manager like PM2
 ```
 
 The worker:
-- Runs every minute (configurable)
+- Runs once per call, so schedule it (for example every minute with cron)
 - Finds unsent reminders with `triggerAt <= now`
 - Creates in-app notifications
-- Marks reminders as sent (idempotent)
+- Marks reminders as sent, or moves them to the next occurrence for repeating events
 
 ## Future Extensibility
 

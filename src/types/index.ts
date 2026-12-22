@@ -111,8 +111,8 @@ export type CreateEventInput = {
   endAt: string;
   timezone: string;
   location?: string;
-  color: string;
-  category: string;
+  color?: string;
+  category?: string;
   recurrenceRule?: string;
   recurrenceExceptions?: string[];
   reminders?: Array<{ offsetMinutes: number; type: 'in_app' | 'email' | 'push' }>;

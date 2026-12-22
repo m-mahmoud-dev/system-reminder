@@ -40,7 +40,7 @@ export function EventList({ events, timezone, onEventClick, onEdit, onDelete, on
     <div className={cn('space-y-4', 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4')}>
       {events.map((event) => (
         <EventCard
-          key={event._id}
+          key={`${event._id}-${event.startAt}`}
           event={event}
           timezone={timezone}
           onClick={onEventClick}

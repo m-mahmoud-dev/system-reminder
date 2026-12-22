@@ -85,4 +85,5 @@ EventSchema.index({ userId: 1, startAt: 1 });
 EventSchema.index({ userId: 1, status: 1 });
 EventSchema.index({ userId: 1, category: 1 });
 
-export const Event = mongoose.models.Event || mongoose.model<IEvent>('Event', EventSchema);
+export const Event =
+  (mongoose.models.Event as mongoose.Model<IEvent>) || mongoose.model<IEvent>('Event', EventSchema);

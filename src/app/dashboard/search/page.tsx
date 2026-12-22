@@ -11,13 +11,15 @@ import { EventList } from '@/components/events/EventList';
 import { useEvents } from '@/hooks/useEvents';
 import { useCategories } from '@/hooks/useCategories';
 import { useAuth } from '@/hooks/useAuth';
-import { IEvent } from '@/types';
+import { filtersToQuery } from '@/lib/utils/filters';
+import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils/cn';
 
 export default function SearchPage() {
+  const router = useRouter();
   const { user } = useAuth();
-  const { events, isLoading, fetchEvents, getCategories } = useEvents();
+  const { events, isLoading, fetchEvents, deleteEvent, completeEvent } = useEvents();
   const { categories } = useCategories();
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState({
@@ -37,8 +39,7 @@ export default function SearchPage() {
     setIsSearching(true);
     try {
       await fetchEvents({
-        search: searchQuery,
-        ...filters,
+        ...filtersToQuery({ ...filters, search: searchQuery }),
         limit: 50,
       });
     } catch (error) {
@@ -162,10 +163,10 @@ export default function SearchPage() {
       <EventList
         events={events}
         timezone={timezone}
-        onEventClick={() => {}}
-        onEdit={() => {}}
-        onDelete={() => {}}
-        onComplete={() => {}}
+        onEventClick={(event) => router.push(`/dashboard/events/${event._id}`)}
+        onEdit={(event) => router.push(`/dashboard/events/${event._id}/edit`)}
+        onDelete={async (event) => { await deleteEvent(event._id); handleSearch(); }}
+        onComplete={async (event) => { await completeEvent(event._id); handleSearch(); }}
         isLoading={isSearching}
         emptyMessage="No events found matching your search"
       />

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const createEventSchema = z.object({
+const eventFields = z.object({
   title: z.string().min(1, 'Title is required').max(200),
   description: z.string().max(2000).optional(),
   startAt: z.string().datetime('Invalid start date/time'),
@@ -17,10 +17,25 @@ export const createEventSchema = z.object({
       type: z.enum(['in_app', 'email', 'push']).default('in_app'),
     })
   ).optional(),
-}).refine((data) => new Date(data.startAt) < new Date(data.endAt), {
+});
+
+const endsAfterStart = {
   message: 'End time must be after start time',
   path: ['endAt'],
-});
+};
+
+export const createEventSchema = eventFields.refine(
+  (data) => new Date(data.startAt) < new Date(data.endAt),
+  endsAfterStart
+);
+
+/** What the form holds: "2026-01-31T09:00" in the event's timezone. The API gets UTC times. */
+export const eventFormSchema = eventFields
+  .extend({
+    startAt: z.string().min(1, 'Start is required'),
+    endAt: z.string().min(1, 'End is required'),
+  })
+  .refine((data) => data.startAt < data.endAt, endsAfterStart);
 
 export const updateEventSchema = z.object({
   id: z.string().min(1, 'Event ID is required'),
@@ -50,7 +65,7 @@ export const eventQuerySchema = z.object({
   status: z.enum(['upcoming', 'completed', 'cancelled']).optional(),
   category: z.string().optional(),
   search: z.string().optional(),
-  limit: z.coerce.number().int().positive().max(100).default(50),
+  limit: z.coerce.number().int().positive().max(500).default(50),
   offset: z.coerce.number().int().nonnegative().default(0),
 });
 

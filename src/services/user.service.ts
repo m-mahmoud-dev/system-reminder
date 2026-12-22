@@ -38,7 +38,7 @@ export async function getUserById(id: string): Promise<LeanUser | null> {
 }
 
 export async function verifyUserCredentials(email: string, password: string): Promise<LeanUser | null> {
-  const user = await User.findOne({ email: email.toLowerCase() });
+  const user = await getUserByEmail(email);
   if (!user) return null;
 
   const isValid = await verifyPassword(password, user.passwordHash);

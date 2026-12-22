@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/lib/db/mongoose';
 import { forgotPasswordSchema } from '@/lib/validation/auth';
 import { getUserByEmail, setPasswordResetToken } from '@/services/user.service';
 import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
   try {
+    await connectDB();
     const body = await request.json();
     const validation = forgotPasswordSchema.safeParse(body);
     
@@ -23,8 +25,10 @@ export async function POST(request: NextRequest) {
       const expires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
       await setPasswordResetToken(user._id.toString(), token, expires);
       
-      // TODO: Send email with reset link
-      console.log(`Password reset token for ${email}: ${token}`);
+      // TODO: Send email with reset link. Until then the link is only printed in development.
+      if (process.env.NODE_ENV !== 'production') {
+        console.log(`Password reset link: /auth/reset-password?token=${token}`);
+      }
     }
 
     return NextResponse.json({ 

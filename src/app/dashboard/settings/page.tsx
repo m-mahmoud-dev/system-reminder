@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,13 @@ export default function ProfileSettingsPage() {
       timezone: user?.timezone || 'UTC',
     },
   });
+
+  // The user arrives after the first render.
+  useEffect(() => {
+    if (user) {
+      profileForm.reset({ name: user.name, avatar: user.avatar || '', timezone: user.timezone });
+    }
+  }, [user, profileForm]);
 
   const passwordForm = useForm<{ currentPassword: string; newPassword: string; confirmPassword: string }>({
     defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
@@ -105,7 +112,7 @@ export default function ProfileSettingsPage() {
             <Label htmlFor="timezone">Timezone</Label>
             <Select
               value={profileForm.watch('timezone')}
-              onValueChange={profileForm.setValue('timezone')}
+              onValueChange={(value) => profileForm.setValue('timezone', value)}
               disabled={authLoading}
             >
               <SelectTrigger>

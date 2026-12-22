@@ -2,16 +2,17 @@
 
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { createEventSchema, CreateEventInput } from '@/lib/validation/event';
+import { eventFormSchema, CreateEventInput } from '@/lib/validation/event';
 import { DEFAULT_REMINDER_PRESETS } from '@/lib/constants/reminders';
 import { EVENT_COLORS } from '@/lib/utils/colors';
 import { format } from 'date-fns';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { IANA_TIMEZONES } from '@/lib/utils/date';
 import { Calendar } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -19,55 +20,62 @@ import { cn } from '@/lib/utils/cn';
 
 interface EventFormProps {
   initialData?: Partial<CreateEventInput>;
+  /** The user's timezone, used for new events. */
+  timezone: string;
   onSubmit: (data: CreateEventInput) => Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
 }
 
-export function EventForm({ initialData, onSubmit, onCancel, isLoading }: EventFormProps) {
+const LOCAL_FORMAT = "yyyy-MM-dd'T'HH:mm";
+
+const RECURRENCE_OPTIONS = [
+  { rule: 'FREQ=DAILY', label: 'Daily' },
+  { rule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', label: 'Weekdays (Mon-Fri)' },
+  { rule: 'FREQ=WEEKLY', label: 'Weekly' },
+  { rule: 'FREQ=MONTHLY', label: 'Monthly' },
+  { rule: 'FREQ=YEARLY', label: 'Yearly' },
+];
+
+function toFormValues(initialData: Partial<CreateEventInput> | undefined, userTimezone: string): CreateEventInput {
+  const timezone = initialData?.timezone || userTimezone;
+  const now = Date.now();
+  return {
+    title: '',
+    description: '',
+    location: '',
+    color: '#3b82f6',
+    category: 'general',
+    recurrenceRule: '',
+    reminders: [{ offsetMinutes: 30, type: 'in_app' }],
+    ...initialData,
+    timezone,
+    startAt: formatInTimeZone(initialData?.startAt ?? now, timezone, LOCAL_FORMAT),
+    endAt: formatInTimeZone(initialData?.endAt ?? now + 3600000, timezone, LOCAL_FORMAT),
+  };
+}
+
+export function EventForm({ initialData, timezone, onSubmit, onCancel, isLoading }: EventFormProps) {
   const form = useForm<CreateEventInput>({
-    resolver: zodResolver(createEventSchema),
-    defaultValues: {
-      title: '',
-      description: '',
-      startAt: new Date().toISOString().slice(0, 16),
-      endAt: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
-      timezone: 'UTC',
-      location: '',
-      color: '#3b82f6',
-      category: 'general',
-      recurrenceRule: undefined,
-      reminders: [{ offsetMinutes: 30, type: 'in_app' }],
-      ...initialData,
-    },
+    resolver: zodResolver(eventFormSchema),
+    defaultValues: toFormValues(initialData, timezone),
   });
 
+  // The event and the user's timezone can arrive after the first render.
   useEffect(() => {
-    if (initialData) {
-      form.reset({
-        title: '',
-        description: '',
-        startAt: new Date().toISOString().slice(0, 16),
-        endAt: new Date(Date.now() + 3600000).toISOString().slice(0, 16),
-        timezone: 'UTC',
-        location: '',
-        color: '#3b82f6',
-        category: 'general',
-        recurrenceRule: undefined,
-        reminders: [{ offsetMinutes: 30, type: 'in_app' }],
-        ...initialData,
-      });
-    }
-  }, [initialData, form]);
+    form.reset(toFormValues(initialData, timezone));
+  }, [initialData, timezone, form]);
 
   const onFormSubmit = form.handleSubmit(async (data) => {
-    await onSubmit(data);
+    await onSubmit({
+      ...data,
+      startAt: fromZonedTime(data.startAt, data.timezone).toISOString(),
+      endAt: fromZonedTime(data.endAt, data.timezone).toISOString(),
+    });
   });
 
   const reminders = form.watch('reminders');
   const recurrenceRule = form.watch('recurrenceRule');
-  const [startAtPicker, setStartAtPicker] = useState<Date | undefined>(form.watch('startAt') ? new Date(form.watch('startAt')) : undefined);
-  const [endAtPicker, setEndAtPicker] = useState<Date | undefined>(form.watch('endAt') ? new Date(form.watch('endAt')) : undefined);
 
   return (
     <form onSubmit={onFormSubmit} className="space-y-6">
@@ -142,6 +150,9 @@ export function EventForm({ initialData, onSubmit, onCancel, isLoading }: EventF
               />
             </PopoverContent>
           </Popover>
+          {form.formState.errors.endAt && (
+            <p className="text-sm text-destructive">{form.formState.errors.endAt.message}</p>
+          )}
         </div>
       </div>
 
@@ -224,23 +235,24 @@ export function EventForm({ initialData, onSubmit, onCancel, isLoading }: EventF
         <Label>Recurrence</Label>
         <Select
           value={recurrenceRule || 'none'}
-          onValueChange={(value) => form.setValue('recurrenceRule', value === 'none' ? undefined : value)}
+          onValueChange={(value) => form.setValue('recurrenceRule', value === 'none' ? '' : value)}
         >
           <SelectTrigger>
             <SelectValue placeholder="Does not repeat" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="none">Does not repeat</SelectItem>
-            <SelectItem value="daily">Daily</SelectItem>
-            <SelectItem value="weekdays">Weekdays (Mon-Fri)</SelectItem>
-            <SelectItem value="weekly">Weekly</SelectItem>
-            <SelectItem value="monthly">Monthly</SelectItem>
-            <SelectItem value="yearly">Yearly</SelectItem>
+            {RECURRENCE_OPTIONS.map(({ rule, label }) => (
+              <SelectItem key={rule} value={rule}>{label}</SelectItem>
+            ))}
+            {recurrenceRule && !RECURRENCE_OPTIONS.some(({ rule }) => rule === recurrenceRule) && (
+              <SelectItem value={recurrenceRule}>Custom</SelectItem>
+            )}
           </SelectContent>
         </Select>
         {recurrenceRule && recurrenceRule !== 'none' && (
           <p className="text-sm text-muted-foreground">
-            This event will repeat. Exceptions can be added after creation.
+            This event will repeat.
           </p>
         )}
       </div>
@@ -263,7 +275,6 @@ export function EventForm({ initialData, onSubmit, onCancel, isLoading }: EventF
                       {preset.label}
                     </SelectItem>
                   ))}
-                  <SelectItem value="custom">Custom...</SelectItem>
                 </SelectContent>
               </Select>
               <Select
@@ -275,8 +286,6 @@ export function EventForm({ initialData, onSubmit, onCancel, isLoading }: EventF
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="in_app">In-app</SelectItem>
-                  <SelectItem value="email">Email</SelectItem>
-                  <SelectItem value="push">Push</SelectItem>
                 </SelectContent>
               </Select>
               {reminders && reminders.length > 1 && (

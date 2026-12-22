@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { createAccessToken, createRefreshToken } from '@/lib/auth/session';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 
 interface User {
   id: string;
@@ -13,11 +12,28 @@ interface User {
   plan: 'free' | 'pro';
 }
 
-export function useAuth() {
+function useAuthState() {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // A page load starts with no user, so ask the server who the session cookie belongs to.
+  const needsUser = !user && pathname.startsWith('/dashboard');
+  useEffect(() => {
+    if (!needsUser) return;
+    let cancelled = false;
+    fetch('/api/auth/me')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (data && !cancelled) setUser(data.user);
+      })
+      .catch((err) => console.error('Failed to load user:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [needsUser]);
 
   const login = useCallback(async (email: string, password: string) => {
     setIsLoading(true);
@@ -80,7 +96,7 @@ export function useAuth() {
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
       setUser(null);
-      router.push('/login');
+      router.push('/auth/login');
       router.refresh();
     } catch (err) {
       console.error('Logout error:', err);
@@ -155,4 +171,18 @@ export function useAuth() {
     changePassword,
     setUser,
   };
+}
+
+type AuthState = ReturnType<typeof useAuthState>;
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  return <AuthContext.Provider value={useAuthState()}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const auth = useContext(AuthContext);
+  if (!auth) throw new Error('useAuth must be used inside AuthProvider');
+  return auth;
 }

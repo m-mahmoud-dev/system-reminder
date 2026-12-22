@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/lib/db/mongoose';
 import { loginSchema } from '@/lib/validation/auth';
 import { verifyUserCredentials } from '@/services/user.service';
-import { createAccessToken, createRefreshToken, setRefreshTokenCookie } from '@/lib/auth/session';
+import { createAccessToken, createRefreshToken, setRefreshTokenCookie, setAccessTokenCookie } from '@/lib/auth/session';
 
 export async function POST(request: NextRequest) {
   try {
+    await connectDB();
     const body = await request.json();
     const validation = loginSchema.safeParse(body);
     
@@ -35,6 +37,7 @@ export async function POST(request: NextRequest) {
     const accessToken = await createAccessToken(tokenPayload);
     const refreshToken = await createRefreshToken(tokenPayload);
     setRefreshTokenCookie(refreshToken);
+    setAccessTokenCookie(accessToken);
 
     return NextResponse.json({
       user: {

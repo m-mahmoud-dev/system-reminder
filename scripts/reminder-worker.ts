@@ -1,14 +1,9 @@
 import connectDB from '@/lib/db/mongoose';
 import { Reminder, IReminder } from '@/lib/db/models';
-import { Event } from '@/lib/db/models';
+import { Event, IEvent } from '@/lib/db/models';
+import { nextOccurrenceAfter } from '@/lib/utils/recurrence';
+import { addMinutes } from 'date-fns';
 import { createNotification } from '@/services/notification.service';
-
-interface LeanReminder extends Omit<IReminder, '_id' | 'eventId' | 'userId'> {
-  _id: unknown;
-  eventId: unknown;
-  userId: unknown;
-  offsetMinutes: number;
-}
 
 async function processReminders() {
   try {
@@ -17,13 +12,13 @@ async function processReminders() {
     const dueReminders = await Reminder.find({
       sent: false,
       triggerAt: { $lte: new Date() },
-    }).limit(100).lean<LeanReminder[]>();
+    }).limit(100).lean<IReminder[]>();
 
     console.log(`Processing ${dueReminders.length} due reminders`);
 
     for (const reminder of dueReminders) {
       try {
-        const event = await Event.findById(reminder.eventId).lean();
+        const event = await Event.findById(reminder.eventId).lean<IEvent>();
         if (!event) {
           console.warn(`Event ${reminder.eventId} not found for reminder ${reminder._id}`);
           await Reminder.findByIdAndUpdate(reminder._id, { sent: true, sentAt: new Date() });
@@ -33,12 +28,21 @@ async function processReminders() {
         await createNotification({
           userId: reminder.userId.toString(),
           eventId: reminder.eventId.toString(),
-          reminderId: reminder._id.toString(),
+          reminderId: String(reminder._id),
           title: 'Event Reminder',
           message: `${event.title} starts in ${formatReminderOffset(reminder.offsetMinutes)}`,
         });
 
-        await Reminder.findByIdAndUpdate(reminder._id, { sent: true, sentAt: new Date() });
+        // A repeating event keeps its reminder, moved to the next time the event happens.
+        const thisStart = addMinutes(reminder.triggerAt, reminder.offsetMinutes);
+        const from = new Date(Math.max(thisStart.getTime(), addMinutes(new Date(), reminder.offsetMinutes).getTime()));
+        const nextStart = event.recurrenceRule ? nextOccurrenceAfter(event, from) : null;
+        await Reminder.findByIdAndUpdate(
+          reminder._id,
+          nextStart
+            ? { triggerAt: addMinutes(nextStart, -reminder.offsetMinutes), sentAt: new Date() }
+            : { sent: true, sentAt: new Date() }
+        );
         console.log(`Processed reminder ${reminder._id} for event ${event.title}`);
       } catch (error) {
         console.error(`Failed to process reminder ${reminder._id}:`, error);

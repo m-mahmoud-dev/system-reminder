@@ -48,6 +48,26 @@ export async function verifyRefreshToken(token: string): Promise<TokenPayload | 
   }
 }
 
+const ACCESS_COOKIE_SECONDS = 60 * 15;
+
+export function accessTokenCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    maxAge: ACCESS_COOKIE_SECONDS,
+    path: '/',
+  };
+}
+
+export function setAccessTokenCookie(token: string): void {
+  cookies().set('accessToken', token, accessTokenCookieOptions());
+}
+
+export function clearAccessTokenCookie(): void {
+  cookies().delete('accessToken');
+}
+
 export function getRefreshTokenFromCookie(): string | undefined {
   const cookieStore = cookies();
   return cookieStore.get('refreshToken')?.value;
@@ -58,7 +78,7 @@ export function setRefreshTokenCookie(token: string): void {
   cookieStore.set('refreshToken', token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
+    sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 7, // 7 days
     path: '/',
   });

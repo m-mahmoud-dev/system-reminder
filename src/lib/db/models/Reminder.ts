@@ -55,4 +55,5 @@ const ReminderSchema = new Schema<IReminder>(
 ReminderSchema.index({ userId: 1, sent: 1, triggerAt: 1 });
 ReminderSchema.index({ eventId: 1 });
 
-export const Reminder = mongoose.models.Reminder || mongoose.model<IReminder>('Reminder', ReminderSchema);
+export const Reminder =
+  (mongoose.models.Reminder as mongoose.Model<IReminder>) || mongoose.model<IReminder>('Reminder', ReminderSchema);

@@ -1,11 +1,17 @@
 import { Event, IEvent } from '@/lib/db/models';
 import { Reminder } from '@/lib/db/models';
 import { User } from '@/lib/db/models';
-import { createRemindersForEvent } from './reminder.service';
+import { createRemindersForEvent, rescheduleReminders } from './reminder.service';
 import { CreateEventInput, UpdateEventInput, EventQueryInput } from '@/lib/validation/event';
 import { getPlanLimits, canCreateEvent, canCreateRecurringEvent } from '@/lib/constants/plans';
 import { getDayBounds } from '@/lib/utils/date';
+import { expandRecurringEvent } from '@/lib/utils/recurrence';
 import mongoose from 'mongoose';
+
+/** Search text is matched as typed, so "(" or "*" can't break the query. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 export async function createEvent(userId: string, data: CreateEventInput): Promise<IEvent> {
   const userPlan = await getUserPlan(userId);
@@ -28,6 +34,7 @@ export async function createEvent(userId: string, data: CreateEventInput): Promi
 
   const event = await Event.create({
     ...data,
+    recurrenceRule: data.recurrenceRule || undefined,
     userId: new mongoose.Types.ObjectId(userId),
     startAt: new Date(data.startAt),
     endAt: new Date(data.endAt),
@@ -35,22 +42,19 @@ export async function createEvent(userId: string, data: CreateEventInput): Promi
   });
 
   if (data.reminders && data.reminders.length > 0) {
-    await createRemindersForEvent(event._id.toString(), userId, data.reminders.map(r => ({ ...r, eventId: event._id.toString() })), new Date(data.startAt));
+    await createRemindersForEvent(String(event._id), userId, data.reminders.map(r => ({ ...r, eventId: String(event._id) })), new Date(data.startAt));
   }
 
   return event;
 }
 
 export async function getEventById(eventId: string, userId: string): Promise<IEvent | null> {
-  return Event.findOne({ _id: eventId, userId }).lean();
+  return Event.findOne({ _id: eventId, userId }).lean<IEvent>();
 }
 
 export async function getEvents(userId: string, query: EventQueryInput): Promise<{ events: IEvent[]; total: number }> {
   const filter: Record<string, unknown> = { userId };
   
-  if (query.start && query.end) {
-    filter.startAt = { $gte: new Date(query.start), $lte: new Date(query.end) };
-  }
   if (query.status) {
     filter.status = query.status;
   }
@@ -59,17 +63,35 @@ export async function getEvents(userId: string, query: EventQueryInput): Promise
   }
   if (query.search) {
     filter.$or = [
-      { title: { $regex: query.search, $options: 'i' } },
-      { description: { $regex: query.search, $options: 'i' } },
+      { title: { $regex: escapeRegExp(query.search), $options: 'i' } },
+      { description: { $regex: escapeRegExp(query.search), $options: 'i' } },
     ];
   }
+
+  const start = query.start ? new Date(query.start) : undefined;
+  const end = query.end ? new Date(query.end) : undefined;
+
+  // For a fixed range (the calendar), repeating events appear once per occurrence.
+  if (start && end) {
+    const [single, recurring] = await Promise.all([
+      Event.find({ ...filter, recurrenceRule: null, startAt: { $gte: start, $lte: end } }).lean<IEvent[]>(),
+      Event.find({ ...filter, recurrenceRule: { $ne: null }, startAt: { $lte: end } }).lean<IEvent[]>(),
+    ]);
+    const all = [...single, ...recurring.flatMap((event) => expandRecurringEvent(event, start, end))].sort(
+      (a, b) => a.startAt.getTime() - b.startAt.getTime()
+    );
+    return { events: all.slice(query.offset, query.offset + query.limit), total: all.length };
+  }
+
+  if (start) filter.startAt = { $gte: start };
+  if (end) filter.startAt = { $lte: end };
 
   const [events, total] = await Promise.all([
     Event.find(filter)
       .sort({ startAt: 1 })
       .skip(query.offset)
       .limit(query.limit)
-      .lean(),
+      .lean<IEvent[]>(),
     Event.countDocuments(filter),
   ]);
 
@@ -77,19 +99,25 @@ export async function getEvents(userId: string, query: EventQueryInput): Promise
 }
 
 export async function updateEvent(eventId: string, userId: string, data: UpdateEventInput): Promise<IEvent | null> {
-  const updateData: Partial<IEvent> = { ...data };
-  
-  if (data.startAt) updateData.startAt = new Date(data.startAt);
-  if (data.endAt) updateData.endAt = new Date(data.endAt);
-  if (data.recurrenceExceptions) {
-    updateData.recurrenceExceptions = data.recurrenceExceptions.map((d) => new Date(d));
+  const { id: _id, startAt, endAt, recurrenceExceptions, recurrenceRule, ...rest } = data;
+  const updateData: mongoose.UpdateQuery<IEvent> = { ...rest };
+
+  if (startAt) updateData.startAt = new Date(startAt);
+  if (endAt) updateData.endAt = new Date(endAt);
+  if (recurrenceExceptions) {
+    updateData.recurrenceExceptions = recurrenceExceptions.map((d) => new Date(d));
   }
+  // An empty rule means "does not repeat".
+  if (recurrenceRule) updateData.recurrenceRule = recurrenceRule;
+  else if (recurrenceRule === '') updateData.$unset = { recurrenceRule: 1 };
 
   const event = await Event.findOneAndUpdate(
     { _id: eventId, userId },
     updateData,
     { new: true }
-  ).lean();
+  ).lean<IEvent>();
+
+  if (event && startAt) await rescheduleReminders(event);
 
   return event;
 }
@@ -108,7 +136,7 @@ export async function completeEvent(eventId: string, userId: string): Promise<IE
     { _id: eventId, userId },
     { status: 'completed' },
     { new: true }
-  ).lean();
+  ).lean<IEvent>();
 }
 
 export async function getUpcomingEvents(userId: string, limit = 10): Promise<IEvent[]> {
@@ -119,7 +147,7 @@ export async function getUpcomingEvents(userId: string, limit = 10): Promise<IEv
   })
     .sort({ startAt: 1 })
     .limit(limit)
-    .lean();
+    .lean<IEvent[]>();
 }
 
 export async function getTodayEvents(userId: string, timezone: string): Promise<IEvent[]> {
@@ -131,7 +159,7 @@ export async function getTodayEvents(userId: string, timezone: string): Promise<
     startAt: { $gte: start, $lte: end },
   })
     .sort({ startAt: 1 })
-    .lean();
+    .lean<IEvent[]>();
 }
 
 export async function getOverdueEvents(userId: string): Promise<IEvent[]> {
@@ -141,7 +169,7 @@ export async function getOverdueEvents(userId: string): Promise<IEvent[]> {
     endAt: { $lt: new Date() },
   })
     .sort({ endAt: 1 })
-    .lean();
+    .lean<IEvent[]>();
 }
 
 export async function getEventStats(userId: string): Promise<{
@@ -172,15 +200,4 @@ export async function getEventStats(userId: string): Promise<{
 async function getUserPlan(userId: string): Promise<'free' | 'pro'> {
   const user = await User.findById(userId).select('plan').lean();
   return user?.plan || 'free';
-}
-
-function getDayBounds(date: Date, timezone: string): { start: Date; end: Date } {
-  const { startOfDay, endOfDay } = require('date-fns');
-  const { toZonedTime, fromZonedTime } = require('date-fns-tz');
-  
-  const zoned = toZonedTime(date, timezone);
-  return {
-    start: fromZonedTime(startOfDay(zoned), timezone),
-    end: fromZonedTime(endOfDay(zoned), timezone),
-  };
 }

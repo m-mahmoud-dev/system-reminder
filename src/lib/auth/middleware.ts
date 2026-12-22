@@ -1,26 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
+import connectDB from '@/lib/db/mongoose';
 import { verifyAccessToken, type TokenPayload } from './session';
 
 export async function authenticateRequest(request: NextRequest): Promise<TokenPayload | null> {
-  // First check Authorization header
+  // Only a signed token proves who the user is. src/middleware.ts puts one in this header
+  // when it renews an expired access token.
   const authHeader = request.headers.get('authorization');
-  
-  if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.slice(7);
-    const payload = await verifyAccessToken(token);
-    if (payload) return payload;
-  }
+  const token = authHeader?.startsWith('Bearer ')
+    ? authHeader.slice(7)
+    : request.cookies.get('accessToken')?.value;
 
-  // Then check middleware headers (set by Next.js middleware)
-  const userId = request.headers.get('x-user-id');
-  const email = request.headers.get('x-user-email');
-  const plan = request.headers.get('x-user-plan') as 'free' | 'pro' | null;
-  
-  if (userId && email && plan) {
-    return { userId, email, plan, type: 'access' };
-  }
+  if (!token) return null;
 
-  return null;
+  const payload = await verifyAccessToken(token);
+  return payload?.type === 'access' ? payload : null;
 }
 
 export function requireAuth(
@@ -35,6 +28,8 @@ export function requireAuth(
         { status: 401 }
       );
     }
+
+    await connectDB();
 
     // Attach user to request
     const authenticatedRequest = request as NextRequest & { user: TokenPayload };

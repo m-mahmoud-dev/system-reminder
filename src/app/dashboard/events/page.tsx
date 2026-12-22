@@ -10,12 +10,15 @@ import { useEvents } from '@/hooks/useEvents';
 import { useCategories } from '@/hooks/useCategories';
 import { useAuth } from '@/hooks/useAuth';
 import { IEvent } from '@/types';
-import { Link } from 'next/link';
+import { filtersToQuery } from '@/lib/utils/filters';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { cn } from '@/lib/utils/cn';
 
 export default function EventsPage() {
+  const router = useRouter();
   const { user } = useAuth();
-  const { events, isLoading, fetchEvents, deleteEvent, completeEvent, getCategories } = useEvents();
+  const { events, isLoading, fetchEvents, deleteEvent, completeEvent } = useEvents();
   const { categories } = useCategories();
   const [selectedEvent, setSelectedEvent] = useState<IEvent | null>(null);
   const [filters, setFilters] = useState({
@@ -39,7 +42,7 @@ export default function EventsPage() {
   const loadEvents = async () => {
     try {
       const data = await fetchEvents({
-        ...filters,
+        ...filtersToQuery(filters),
         limit: pagination.limit,
         offset: pagination.offset,
       });
@@ -85,7 +88,10 @@ export default function EventsPage() {
 
       <EventFilters
         filters={filters}
-        onFiltersChange={setFilters}
+        onFiltersChange={(changes) => {
+          setFilters((prev) => ({ ...prev, ...changes }));
+          setPagination((prev) => ({ ...prev, offset: 0 }));
+        }}
         categories={categories}
         timezone={timezone}
       />
@@ -94,7 +100,7 @@ export default function EventsPage() {
         events={events}
         timezone={timezone}
         onEventClick={handleEventClick}
-        onEdit={(event) => { setSelectedEvent(event); /* navigate to edit */ }}
+        onEdit={(event) => router.push(`/dashboard/events/${event._id}/edit`)}
         onDelete={handleDelete}
         onComplete={handleComplete}
         isLoading={isLoading}
@@ -130,9 +136,9 @@ export default function EventsPage() {
         timezone={timezone}
         isOpen={!!selectedEvent}
         onClose={() => setSelectedEvent(null)}
-        onEdit={(event) => { setSelectedEvent(null); /* navigate to edit */ }}
-        onDelete={async (event) => { await deleteEvent(event._id); setSelectedEvent(null); }}
-        onComplete={async (event) => { await completeEvent(event._id); setSelectedEvent(null); }}
+        onEdit={(event) => router.push(`/dashboard/events/${event._id}/edit`)}
+        onDelete={async (event) => { await handleDelete(event); setSelectedEvent(null); }}
+        onComplete={async (event) => { await handleComplete(event); setSelectedEvent(null); }}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Plus, ChevronLeft, ChevronRight, Grid, LayoutList, Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MonthView } from '@/components/calendar/MonthView';
@@ -11,15 +11,17 @@ import { EventModal } from '@/components/events/EventModal';
 import { useEvents } from '@/hooks/useEvents';
 import { useAuth } from '@/hooks/useAuth';
 import { IEvent } from '@/types';
-import { Link } from 'next/link';
-import { format, addMonths, subMonths, addWeeks, subWeeks, addDays, subDays } from 'date-fns';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { format, addMonths, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addWeeks, subWeeks, addDays, subDays } from 'date-fns';
 import { cn } from '@/lib/utils/cn';
 
 type ViewMode = 'month' | 'week' | 'day';
 
 export default function CalendarPage() {
+  const router = useRouter();
   const { user } = useAuth();
-  const { events, isLoading, createEvent, updateEvent, deleteEvent, completeEvent } = useEvents();
+  const { events, isLoading, fetchEvents, deleteEvent, completeEvent } = useEvents();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [selectedEvent, setSelectedEvent] = useState<IEvent | null>(null);
@@ -28,6 +30,22 @@ export default function CalendarPage() {
   useEffect(() => {
     if (user) setTimezone(user.timezone);
   }, [user]);
+
+  // The month grid also shows the last and first days of the months around it. One extra day
+  // on each side covers users whose timezone differs from the browser's.
+  const rangeStart = subDays(startOfWeek(startOfMonth(currentDate)), 1).toISOString();
+  const rangeEnd = addDays(endOfWeek(endOfMonth(currentDate)), 1).toISOString();
+  const loadEvents = useCallback(async () => {
+    try {
+      await fetchEvents({ start: rangeStart, end: rangeEnd, limit: 500 });
+    } catch (error) {
+      console.error('Failed to load events:', error);
+    }
+  }, [fetchEvents, rangeStart, rangeEnd]);
+
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
 
   const navigate = (direction: 'prev' | 'next') => {
     setCurrentDate((prev) => {
@@ -47,7 +65,7 @@ export default function CalendarPage() {
   const handleEventClick = (event: IEvent) => setSelectedEvent(event);
 
   const handleCreateEvent = (date: Date) => {
-    // Navigate to create event page with pre-filled date
+    router.push('/dashboard/events/new');
   };
 
   const handleCloseModal = () => setSelectedEvent(null);
@@ -127,9 +145,9 @@ export default function CalendarPage() {
         timezone={timezone}
         isOpen={!!selectedEvent}
         onClose={handleCloseModal}
-        onEdit={(event) => { handleCloseModal(); /* navigate to edit */ }}
-        onDelete={async (event) => { await deleteEvent(event._id); handleCloseModal(); }}
-        onComplete={async (event) => { await completeEvent(event._id); handleCloseModal(); }}
+        onEdit={(event) => router.push(`/dashboard/events/${event._id}/edit`)}
+        onDelete={async (event) => { await deleteEvent(event._id); handleCloseModal(); loadEvents(); }}
+        onComplete={async (event) => { await completeEvent(event._id); handleCloseModal(); loadEvents(); }}
       />
     </div>
   );

@@ -54,7 +54,7 @@ export function LoginForm() {
         <div className="flex items-center justify-between">
           <Label htmlFor="password">Password</Label>
           <Link
-            href="/forgot-password"
+            href="/auth/forgot-password"
             className="text-sm text-primary hover:underline"
           >
             Forgot password?
@@ -78,7 +78,7 @@ export function LoginForm() {
 
       <p className="text-center text-sm text-muted-foreground">
         Don't have an account?{' '}
-        <Link href="/register" className="text-primary hover:underline">
+        <Link href="/auth/register" className="text-primary hover:underline">
           Sign up
         </Link>
       </p>

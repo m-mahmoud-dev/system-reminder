@@ -1,5 +1,5 @@
 import { Reminder, IReminder } from '@/lib/db/models';
-import { Event } from '@/lib/db/models';
+import { Event, IEvent } from '@/lib/db/models';
 import { CreateReminderInput, UpdateReminderInput, ReminderQueryInput } from '@/lib/validation/reminder';
 import { addMinutes } from 'date-fns';
 import mongoose from 'mongoose';
@@ -22,7 +22,7 @@ export async function createRemindersForEvent(
 }
 
 export async function createReminder(userId: string, data: CreateReminderInput): Promise<IReminder> {
-  const event = await Event.findById(data.eventId).lean();
+  const event = await Event.findById(data.eventId).lean<IEvent>();
   if (!event || event.userId.toString() !== userId) {
     throw new Error('Event not found');
   }
@@ -37,8 +37,18 @@ export async function createReminder(userId: string, data: CreateReminderInput):
   return reminder;
 }
 
+/** Moves an event's reminders after its start time changed. */
+export async function rescheduleReminders(event: IEvent): Promise<void> {
+  const reminders = await Reminder.find({ eventId: event._id });
+  for (const reminder of reminders) {
+    reminder.triggerAt = addMinutes(new Date(event.startAt), -reminder.offsetMinutes);
+    reminder.sent = reminder.triggerAt <= new Date();
+    await reminder.save();
+  }
+}
+
 export async function getRemindersByEvent(eventId: string, userId: string): Promise<IReminder[]> {
-  return Reminder.find({ eventId, userId }).sort({ offsetMinutes: 1 }).lean();
+  return Reminder.find({ eventId, userId }).sort({ offsetMinutes: 1 }).lean<IReminder[]>();
 }
 
 export async function updateReminder(reminderId: string, userId: string, data: UpdateReminderInput): Promise<IReminder | null> {
@@ -46,7 +56,7 @@ export async function updateReminder(reminderId: string, userId: string, data: U
   if (!reminder) return null;
 
   if (data.offsetMinutes !== undefined) {
-    const event = await Event.findById(reminder.eventId).lean();
+    const event = await Event.findById(reminder.eventId).lean<IEvent>();
     if (event) {
       reminder.triggerAt = addMinutes(new Date(event.startAt), -data.offsetMinutes);
     }
@@ -71,7 +81,7 @@ export async function getDueReminders(limit = 100): Promise<IReminder[]> {
     triggerAt: { $lte: new Date() },
   })
     .limit(limit)
-    .lean();
+    .lean<IReminder[]>();
 }
 
 export async function markReminderSent(reminderId: string): Promise<void> {
@@ -86,5 +96,5 @@ export async function getRemindersByQuery(userId: string, query: ReminderQueryIn
   if (query.eventId) filter.eventId = query.eventId;
   if (query.sent !== undefined) filter.sent = query.sent;
   
-  return Reminder.find(filter).sort({ triggerAt: 1 }).lean();
+  return Reminder.find(filter).sort({ triggerAt: 1 }).lean<IReminder[]>();
 }

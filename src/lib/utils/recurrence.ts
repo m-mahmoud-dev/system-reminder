@@ -1,5 +1,5 @@
 import { RRule, RRuleSet, rrulestr, Frequency, Weekday } from 'rrule';
-import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime, toZonedTime } from 'date-fns-tz';
 
 const WEEKDAY_MAP: Record<number, number> = {
   0: 0, // SU
@@ -107,4 +107,51 @@ export function presetToRRuleOptions(preset: string): Partial<RecurrenceOptions>
     default:
       return null;
   }
+}
+
+interface RecurringEvent {
+  startAt: Date;
+  endAt: Date;
+  timezone: string;
+  recurrenceRule?: string;
+  recurrenceExceptions?: Date[];
+}
+
+// Repeats are worked out in the event's local time, so a 09:00 event stays at 09:00 when the
+// clocks change. rrule works in UTC, so local times are passed to it as if they were UTC.
+const toLocalAsUTC = (date: Date, timezone: string) =>
+  new Date(formatInTimeZone(date, timezone, "yyyy-MM-dd'T'HH:mm:ss'Z'"));
+const fromLocalAsUTC = (date: Date, timezone: string) =>
+  fromZonedTime(date.toISOString().slice(0, 19), timezone);
+
+function eventRule(event: RecurringEvent): RRule {
+  return new RRule({
+    ...RRule.parseString(event.recurrenceRule!),
+    dtstart: toLocalAsUTC(event.startAt, event.timezone),
+  });
+}
+
+/** One copy of the event for each time it happens between start and end. */
+export function expandRecurringEvent<T extends RecurringEvent>(event: T, start: Date, end: Date): T[] {
+  const duration = event.endAt.getTime() - event.startAt.getTime();
+  const skipped = new Set((event.recurrenceExceptions ?? []).map((date) => date.getTime()));
+
+  return eventRule(event)
+    .between(toLocalAsUTC(start, event.timezone), toLocalAsUTC(end, event.timezone), true)
+    .map((date) => fromLocalAsUTC(date, event.timezone))
+    .filter((startAt) => !skipped.has(startAt.getTime()))
+    .map((startAt) => ({ ...event, startAt, endAt: new Date(startAt.getTime() + duration) }));
+}
+
+/** The first start time after the given moment, or null when the event has ended. */
+export function nextOccurrenceAfter(event: RecurringEvent, after: Date): Date | null {
+  const skipped = new Set((event.recurrenceExceptions ?? []).map((date) => date.getTime()));
+  const rule = eventRule(event);
+  let next = rule.after(toLocalAsUTC(after, event.timezone));
+  while (next) {
+    const startAt = fromLocalAsUTC(next, event.timezone);
+    if (!skipped.has(startAt.getTime())) return startAt;
+    next = rule.after(next);
+  }
+  return null;
 }

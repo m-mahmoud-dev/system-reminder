@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EventForm } from '@/components/forms/EventForm';
 import { useEvents } from '@/hooks/useEvents';
 import { useAuth } from '@/hooks/useAuth';
-import { Link, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils/cn';
 
 export default function NewEventPage() {
@@ -46,6 +46,7 @@ export default function NewEventPage() {
       </div>
 
       <EventForm
+        timezone={timezone}
         onSubmit={handleSubmit}
         onCancel={handleCancel}
         isLoading={creating}

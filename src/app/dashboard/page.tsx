@@ -9,14 +9,16 @@ import { TodayEvents } from '@/components/dashboard/TodayEvents';
 import { QuickCreate } from '@/components/dashboard/QuickCreate';
 import { useEvents } from '@/hooks/useEvents';
 import { useAuth } from '@/hooks/useAuth';
-import { Link } from 'next/link';
+import Link from 'next/link';
 import { format } from 'date-fns';
 import { IEvent } from '@/types';
+import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils/cn';
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { user } = useAuth();
-  const { events, isLoading, getStats, getUpcoming, getToday, createEvent } = useEvents();
+  const { getStats, getUpcoming, getToday, createEvent, completeEvent } = useEvents();
   const [stats, setStats] = useState({ total: 0, upcoming: 0, completed: 0, overdue: 0, thisMonth: 0 });
   const [upcomingEvents, setUpcomingEvents] = useState<IEvent[]>([]);
   const [todayEvents, setTodayEvents] = useState<IEvent[]>([]);
@@ -65,14 +67,15 @@ export default function DashboardPage() {
   };
 
   const handleEventClick = (event: IEvent) => {
-    // Navigate to event detail or open modal
+    router.push(`/dashboard/events/${event._id}`);
   };
 
   const handleComplete = async (event: IEvent) => {
-    // Handle completion
+    await completeEvent(event._id);
+    loadDashboardData();
   };
 
-  if (isLoading) {
+  if (!user) {
     return (
       <div className="space-y-6">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -92,8 +95,8 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Good morning, {user?.name?.split(' ')[0] || 'there'}!</h1>
-          <p className="text-muted-foreground">Here's what's happening today</p>
+          <h1 className="text-3xl font-bold">Hello, {user?.name?.split(' ')[0] || 'there'}!</h1>
+          <p className="text-muted-foreground">Here&apos;s what&apos;s happening today</p>
         </div>
         <div className="flex gap-2">
           <Link href="/dashboard/events/new">
@@ -116,17 +119,17 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <TodayEvents
-            events={events}
+            events={todayEvents}
             timezone={timezone}
             onEventClick={handleEventClick}
             onComplete={handleComplete}
-            onViewAll={() => {}}
+            onViewAll={() => router.push('/dashboard/events')}
           />
           <UpcomingEvents
-            events={events}
+            events={upcomingEvents}
             timezone={timezone}
             onEventClick={handleEventClick}
-            onViewAll={() => {}}
+            onViewAll={() => router.push('/dashboard/events')}
           />
         </div>
 

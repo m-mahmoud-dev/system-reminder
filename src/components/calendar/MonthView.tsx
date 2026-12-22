@@ -1,10 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameDay, isSameMonth, isToday } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils/cn';
 import { IEvent } from '@/types';
 import { formatInTimezone } from '@/lib/utils/date';
@@ -19,7 +16,7 @@ interface MonthViewProps {
 }
 
 export function MonthView({ events, selectedDate, timezone, onDateSelect, onEventClick, onCreateEvent }: MonthViewProps) {
-  const [currentMonth, setCurrentMonth] = useState(selectedDate);
+  const currentMonth = selectedDate;
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
@@ -43,10 +40,6 @@ export function MonthView({ events, selectedDate, timezone, onDateSelect, onEven
     eventsByDay.get(dayKey)!.push(event);
   });
 
-  const prevMonth = () => setCurrentMonth((d) => addDays(d, -1));
-  const nextMonth = () => setCurrentMonth((d) => addDays(d, 1));
-  const goToToday = () => setCurrentMonth(new Date());
-
   const getDayEvents = (date: Date) => {
     const dayKey = format(date, 'yyyy-MM-dd');
     return eventsByDay.get(dayKey) || [];
@@ -54,23 +47,6 @@ export function MonthView({ events, selectedDate, timezone, onDateSelect, onEven
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">
-          {formatInTimezone(currentMonth, timezone, 'MMMM yyyy')}
-        </h2>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" onClick={prevMonth}>
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button variant="outline" size="icon" onClick={goToToday}>
-            Today
-          </Button>
-          <Button variant="outline" size="icon" onClick={nextMonth}>
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
       <div className="grid grid-cols-7 gap-0.5">
         {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
           <div key={day} className="text-center text-sm font-medium text-muted-foreground py-2">

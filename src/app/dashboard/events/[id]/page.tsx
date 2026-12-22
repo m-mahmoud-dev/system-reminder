@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Edit, Trash2, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EventModal } from '@/components/events/EventModal';
 import { useEvents } from '@/hooks/useEvents';
+import { useAuth } from '@/hooks/useAuth';
+import { formatInTimezone } from '@/lib/utils/date';
 import { useParams, useRouter } from 'next/navigation';
-import { Link } from 'next/link';
+import Link from 'next/link';
 import { cn } from '@/lib/utils/cn';
 
 export default function EventDetailPage() {
@@ -15,8 +16,8 @@ export default function EventDetailPage() {
   const { getEvent, updateEvent, deleteEvent, completeEvent } = useEvents();
   const [event, setEvent] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [timezone, setTimezone] = useState('UTC');
+  const { user } = useAuth();
+  const timezone = user?.timezone ?? 'UTC';
 
   useEffect(() => {
     const loadEvent = async () => {
@@ -50,8 +51,7 @@ export default function EventDetailPage() {
   const handleComplete = async () => {
     if (!event) return;
     try {
-      await completeEvent(event._id);
-      router.refresh();
+      setEvent(await completeEvent(event._id));
     } catch (error) {
       console.error('Failed to complete event:', error);
     }
@@ -95,15 +95,26 @@ export default function EventDetailPage() {
         </div>
       </div>
 
-      <EventModal
-        event={event}
-        timezone={timezone}
-        isOpen={showModal}
-        onClose={() => setShowModal(false)}
-        onEdit={() => router.push(`/dashboard/events/${event._id}/edit`)}
-        onDelete={async () => { await handleDelete(); setShowModal(false); }}
-        onComplete={async () => { await handleComplete(); setShowModal(false); }}
-      />
+      <dl className="bg-card border rounded-lg p-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+        {(
+          [
+            ['Starts', formatInTimezone(event.startAt, timezone, 'EEEE, MMMM d, yyyy, HH:mm')],
+            ['Ends', formatInTimezone(event.endAt, timezone, 'EEEE, MMMM d, yyyy, HH:mm')],
+            ['Status', event.status],
+            ['Category', event.category],
+            ['Location', event.location],
+            ['Repeats', event.recurrenceRule],
+            ['Description', event.description],
+          ] as const
+        )
+          .filter(([, value]) => value)
+          .map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="font-medium">{value}</dd>
+            </div>
+          ))}
+      </dl>
     </div>
   );
 }

@@ -36,4 +36,5 @@ const CategorySchema = new Schema<ICategory>(
 
 CategorySchema.index({ userId: 1, name: 1 }, { unique: true });
 
-export const Category = mongoose.models.Category || mongoose.model<ICategory>('Category', CategorySchema);
+export const Category =
+  (mongoose.models.Category as mongoose.Model<ICategory>) || mongoose.model<ICategory>('Category', CategorySchema);

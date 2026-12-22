@@ -51,7 +51,7 @@ export default function ResetPasswordPage() {
       }
 
       setMessage('Password reset successfully. Redirecting to login...');
-      setTimeout(() => router.push('/login'), 2000);
+      setTimeout(() => router.push('/auth/login'), 2000);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Failed to reset password');
     } finally {
@@ -62,7 +62,7 @@ export default function ResetPasswordPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={() => router.push('/login')}>
+        <Button variant="ghost" size="icon" onClick={() => router.push('/auth/login')}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
       </div>
@@ -75,7 +75,7 @@ export default function ResetPasswordPage() {
       {!validToken ? (
         <div className="text-center text-destructive">
           <p>Invalid or expired reset link</p>
-          <Link href="/forgot-password" className="text-primary hover:underline mt-2 inline-block">
+          <Link href="/auth/forgot-password" className="text-primary hover:underline mt-2 inline-block">
             Request a new link
           </Link>
         </div>
@@ -98,7 +98,7 @@ export default function ResetPasswordPage() {
           <Input type="hidden" {...form.register('token')} />
 
           {message && (
-            <p className="text-sm text-center" className={message.includes('successfully') ? 'text-green-500' : 'text-destructive'}>
+            <p className={`text-sm text-center ${message.includes('successfully') ? 'text-green-500' : 'text-destructive'}`}>
               {message}
             </p>
           )}
@@ -111,7 +111,7 @@ export default function ResetPasswordPage() {
 
       <p className="text-center text-sm text-muted-foreground">
         Remember your password?{' '}
-        <Link href="/login" className="text-primary hover:underline font-medium">
+        <Link href="/auth/login" className="text-primary hover:underline font-medium">
           Sign in
         </Link>
       </p>

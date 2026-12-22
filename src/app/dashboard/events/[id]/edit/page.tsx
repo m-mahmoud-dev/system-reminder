@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EventForm } from '@/components/forms/EventForm';
@@ -79,6 +79,7 @@ export default function EditEventPage() {
       </div>
 
       <EventForm
+        timezone={timezone}
         initialData={event}
         onSubmit={handleSubmit}
         onCancel={handleCancel}
